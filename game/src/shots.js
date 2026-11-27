@@ -23,14 +23,18 @@ function autopilot(world, skill) {
     targetY = ring.y;
     targetZ = ring.z;
   } else {
-    // Past the rings: line up on runway 09 and ride a 3-degree glideslope
-    // down to the threshold (target z 3120, mid-runway). Aiming at the
-    // slope, not at a fixed altitude, keeps the descent going all the way
-    // to the concrete instead of levelling off above it.
+    // Past the rings: chase a point 150 m ahead on the centreline and ride
+    // a 3-degree glideslope down to mid-runway (target z 3080). The short
+    // lookahead pulls the plane onto the centreline within a few seconds,
+    // so the runway sits in the middle of the frame on final — the old far
+    // aim point (0, 3080) left the plane ~40 m left of the line and the
+    // runway off to the right. Aiming at the slope, not at a fixed
+    // altitude, keeps the descent going all the way to the concrete
+    // instead of levelling off above it.
+    const aimZ = Math.min(p.z + 150, 3080);
     targetX = 0;
-    targetZ = 3080;
-    const dzAhead = Math.max(20, targetZ - p.z);
-    targetY = 10.2 + dzAhead * 0.075;
+    targetZ = aimZ;
+    targetY = 10.2 + Math.max(0, 3080 - aimZ) * 0.075;
   }
   const dx = targetX - p.x;
   const dz = Math.max(20, targetZ - p.z);
@@ -48,8 +52,10 @@ function autopilot(world, skill) {
   const wantPitch = clamp(altErr / pitchDiv, -0.24, 0.24);
   const pitch = clamp((wantPitch - p.pitch) * 4, -1, 1) * skill + (1 - skill) * 0.2;
   // Throttle: ease off near the runway so the landing is gentle, but keep
-  // enough power (about 0.4) that the wings keep flying.
-  const nearRunway = !ring && dz < 500;
+  // enough power (about 0.4) that the wings keep flying. (Distance to the
+  // runway itself — the aim point is only 150 m ahead, so it is always
+  // "near" by that measure.)
+  const nearRunway = !ring && (WORLD.runwayZ - p.z) < 500;
   const throttle = nearRunway ? (p.throttle > 0.42 ? -1 : 0) : 0;
   return { turn, pitch: clamp(pitch, -1, 1), throttle, boost: false };
 }
@@ -76,7 +82,23 @@ export function stageShot(name, seed) {
   }
   world.state = 'play';
   if (name === 'play') {
-    runSteps(world, SHOT.playSeconds, 0.9);
+    // Freeze while the next ring is 140-175 m ahead: big enough to read as
+    // the goal, small enough that the town, fields and mountains stay
+    // visible behind it. (The old 24 s freeze caught the ring ~40 m out,
+    // where it filled the whole frame.) Wait for the third ring: on the
+    // approach to ring 2 the plane flies directly over the river, which
+    // fills the lower frame with flat blue; approaching ring 3 it is over
+    // the fields instead.
+    const maxSteps = Math.floor(40 / STEP);
+    for (let i = 0; i < maxSteps; i += 1) {
+      const event = stepWorld(world, autopilot(world, 0.9), STEP);
+      if (event & EVENT_OVER) break;
+      const ring = world.rings[world.nextRing];
+      if (ring && world.nextRing >= 2) {
+        const dz = ring.z - world.plane.z;
+        if (dz >= 140 && dz <= 175) break;
+      }
+    }
   } else if (name === 'approach') {
     // Runway approach: fly the whole route and freeze ~120 m short of the
     // threshold, runway big in frame, rings behind, fuel still in the green.

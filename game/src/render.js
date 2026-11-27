@@ -591,7 +591,15 @@ function drawTitle(ctx, world) {
 }
 
 function drawEnd(ctx, world) {
-  ctx.fillStyle = 'rgba(6, 14, 26, 0.62)';
+  // Gradient scrim, like the title screen: dark enough up top for the
+  // LANDED text and flight report to read, fading toward the bottom so the
+  // runway and valley stay visible instead of a flat dark field.
+  const dim = ctx.createLinearGradient(0, 0, 0, H);
+  dim.addColorStop(0, 'rgba(6, 14, 26, 0.68)');
+  dim.addColorStop(0.40, 'rgba(6, 14, 26, 0.60)');
+  dim.addColorStop(0.70, 'rgba(6, 14, 26, 0.40)');
+  dim.addColorStop(1, 'rgba(6, 14, 26, 0.20)');
+  ctx.fillStyle = dim;
   ctx.fillRect(0, 0, W, H);
   ctx.textAlign = 'center';
   const titles = {
